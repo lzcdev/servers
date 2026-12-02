@@ -588,6 +588,40 @@ def test_git_reset(test_repository):
     assert "reset_test.txt" not in staged_after
 
 
+def test_git_reset_on_unborn_branch(tmp_path):
+    """git_reset must unstage on a repo with no commits (#5742).
+
+    repo.index.reset() runs `git read-tree HEAD`, which fails on an unborn
+    branch. The working tree must be left untouched and the file that was
+    staged becomes untracked.
+    """
+    repo = git.Repo.init(tmp_path / "unborn", initial_branch="main")
+    assert not repo.head.is_valid()
+
+    file_path = Path(repo.working_dir) / "hello.txt"
+    file_path.write_text("hello\n")
+    repo.index.add(["hello.txt"])
+    assert "hello.txt" in [entry[0] for entry in repo.index.entries]
+
+    result = git_reset(repo)
+
+    assert result == "All staged changes reset"
+    assert [entry[0] for entry in repo.index.entries] == []
+    # Working tree file survives; now untracked.
+    assert file_path.read_text() == "hello\n"
+    assert "hello.txt" in repo.untracked_files
+
+
+def test_git_reset_on_unborn_branch_with_empty_index(tmp_path):
+    """git_reset is a no-op when there is nothing staged on an unborn branch."""
+    repo = git.Repo.init(tmp_path / "unborn-empty", initial_branch="main")
+    assert not repo.head.is_valid()
+    assert list(repo.index.entries) == []
+
+    assert git_reset(repo) == "All staged changes reset"
+    assert list(repo.index.entries) == []
+
+
 def test_git_log(test_repository):
     for i in range(3):
         file_path = Path(test_repository.working_dir) / f"log_test_{i}.txt"

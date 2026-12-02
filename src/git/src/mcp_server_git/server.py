@@ -591,7 +591,17 @@ def git_add(repo: git.Repo, files: list[str]) -> str:
 
 
 def git_reset(repo: git.Repo) -> str:
-    repo.index.reset()
+    if repo.head.is_valid():
+        repo.index.reset()
+    else:
+        # Unborn branch: no HEAD exists, so index.reset() runs `git read-tree
+        # HEAD` and fails with "fatal: Not a valid object name HEAD". Clear the
+        # staged entries directly instead (equivalent to `git rm --cached -r
+        # .`), which leaves the working tree untouched. An empty index needs
+        # no work, as index.remove([]) itself errors out.
+        paths = [entry[0] for entry in repo.index.entries]
+        if paths:
+            repo.index.remove(paths)
     return "All staged changes reset"
 
 
